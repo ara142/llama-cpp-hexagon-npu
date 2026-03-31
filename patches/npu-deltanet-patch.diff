@@ -12,7 +12,7 @@ index f3a5835..a8a4d2e 100644
          COMMENT "generating and signing libggml-htp.cat file"
          VERBATIM
 diff --git a/ggml/src/ggml-hexagon/ggml-hexagon.cpp b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
-index 9c1ce93..1cb2c00 100644
+index 9c1ce93..c314c21 100644
 --- a/ggml/src/ggml-hexagon/ggml-hexagon.cpp
 +++ b/ggml/src/ggml-hexagon/ggml-hexagon.cpp
 @@ -2574,6 +2574,22 @@ static inline size_t init_flash_attn_ext_req(htp_general_req * req, dspqueue_buf
@@ -49,16 +49,27 @@ index 9c1ce93..1cb2c00 100644
              default:
                  GGML_ABORT("\nggml-hex: graph-compute %s is not supported\n", ggml_op_desc(node));
          }
-@@ -3221,6 +3241,15 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
+@@ -3221,6 +3241,26 @@ static bool ggml_backend_hexagon_device_supports_op(ggml_backend_dev_t dev, cons
              supp = ggml_hexagon_supported_ssm_conv(sess, op);
              break;
  
 +        case GGML_OP_GATED_LINEAR_ATTN:
-+            // Gated Delta Net - support f32 only
-+            if (op->src[0]->type == GGML_TYPE_F32 &&
-+                op->src[1]->type == GGML_TYPE_F32 &&
-+                op->src[2]->type == GGML_TYPE_F32) {
-+                supp = true;
++            // Gated Delta Net — configurable via GGML_HEXAGON_DELTANET_CPU env var.
++            // Default: on NPU (supp=true). Set GGML_HEXAGON_DELTANET_CPU=1 to keep
++            // DeltaNet on CPU while matmuls stay on NPU/GPU. CPU is faster for small
++            // models due to FastRPC dispatch overhead, but NPU uses less power.
++            {
++                static int deltanet_cpu = -1;
++                if (deltanet_cpu < 0) {
++                    const char * env = getenv("GGML_HEXAGON_DELTANET_CPU");
++                    deltanet_cpu = (env && atoi(env)) ? 1 : 0;
++                }
++                if (!deltanet_cpu &&
++                    op->src[0]->type == GGML_TYPE_F32 &&
++                    op->src[1]->type == GGML_TYPE_F32 &&
++                    op->src[2]->type == GGML_TYPE_F32) {
++                    supp = true;
++                }
 +            }
 +            break;
 +
